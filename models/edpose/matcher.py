@@ -30,6 +30,11 @@ class HungarianMatcher(nn.Module):
                 .79, .79, .72, .72, .62, .62, 1.07, 1.07, .87, .87, .89, .89,
                 .79, .79
             ]) / 10.0
+        elif num_body_points == 21:
+            self.sigmas = np.array([
+                .87, .62, .35, .25, .25, .39, .25, .25, .25, .39, .25, .25, .25,
+                .25, .25, .25, .25, .39, .25, .25, .25
+            ], dtype=np.float32) / 10.0
         else:
             raise ValueError(f'Unsupported keypoints number {num_keypoints}')
     @torch.no_grad()

@@ -20,12 +20,14 @@ from datasets.data_util import preparing_dataset
 __all__ = ['build']
 
 class CocoDetection(torch.utils.data.Dataset):
-    def __init__(self, root_path, image_set, transforms, return_masks):
+    def __init__(self, root_path, image_set, transforms, return_masks, num_keypoints=21):
         super(CocoDetection, self).__init__()
         self._transforms = transforms
-        self.prepare = ConvertCocoPolysToMask(return_masks)
+        self.prepare = ConvertCocoPolysToMask(return_masks, num_keypoints=num_keypoints)
+        self.Inference_Path = None
+
         if image_set == "train":
-            self.img_folder = root_path / "train2017"
+            self.img_folder = root_path / "images/train2017"
             self.coco = COCO(root_path / "annotations/person_keypoints_train2017.json")
             imgIds = sorted(self.coco.getImgIds())
             self.all_imgIds = []
@@ -48,7 +50,7 @@ class CocoDetection(torch.utils.data.Dataset):
                         self.all_file.append(file)
                         self.all_imgIds.append(os.path.splitext(file)[0])
             else:
-                self.img_folder = root_path / "val2017"
+                self.img_folder = root_path / "images/val2017"
                 self.coco = COCO(root_path / "annotations/person_keypoints_val2017.json")
                 imgIds = sorted(self.coco.getImgIds())
                 self.all_imgIds = []
@@ -98,7 +100,8 @@ def convert_coco_poly_to_mask(segmentations, height, width):
 
 
 class ConvertCocoPolysToMask(object):
-    def __init__(self, return_masks=False):
+    def __init__(self, return_masks=False, num_keypoints=None):
+        self.num_keypoints=num_keypoints
         self.return_masks = return_masks
 
     def __call__(self, image, target):
@@ -115,7 +118,7 @@ class ConvertCocoPolysToMask(object):
         anno = [obj for obj in anno if obj['num_keypoints'] != 0]
         keypoints = [obj["keypoints"] for obj in anno]
         boxes = [obj["bbox"] for obj in anno]
-        keypoints = torch.as_tensor(keypoints, dtype=torch.float32).reshape(-1, 17, 3)
+        keypoints = torch.as_tensor(keypoints, dtype=torch.float32).reshape(-1, self.num_keypoints, 3)
         # guard against no boxes via resizing
         boxes = torch.as_tensor(boxes, dtype=torch.float32).reshape(-1, 4)
         boxes[:, 2:] += boxes[:, :2]
@@ -182,6 +185,10 @@ def make_coco_transforms(image_set, fix_size=False, strong_aug=False, args=None)
         'scales2_resize': scales2_resize,
         'scales2_crop': scales2_crop
     }
+    # return T.Compose([
+    #     T.ResizeDebug(max(scales)),
+    #     normalize,
+    # ])
     if image_set == 'train':
         if fix_size:
             return T.Compose([
@@ -216,8 +223,9 @@ def make_coco_transforms(image_set, fix_size=False, strong_aug=False, args=None)
 
 def build(image_set, args):
     root = Path(args.coco_path)
+    num_kpts = getattr(args, 'num_body_points', 21)
     dataset = CocoDetection(root, image_set, transforms=make_coco_transforms(image_set, strong_aug=args.strong_aug),
-                            return_masks=args.masks)
+                            return_masks=args.masks, num_keypoints=num_kpts)
 
     return dataset
 

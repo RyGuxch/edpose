@@ -10,6 +10,11 @@ from util.get_param_dicts import get_param_dict
 from util.logger import setup_logger
 import numpy as np
 import torch
+try:
+    import torch.fx as _fx
+    torch.fx = _fx
+except Exception as e:
+    print("Warning: torch.fx not available:", e)
 from torch.utils.data import DataLoader, DistributedSampler
 import torch.distributed as dist
 import datasets

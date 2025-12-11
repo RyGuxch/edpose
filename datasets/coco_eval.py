@@ -18,9 +18,39 @@ class CocoEvaluator(object):
 
         self.iou_types = iou_types
         self.coco_eval = {}
+        # 记录 GT 的类别 id 列表 & 关键点数量
+        self.cat_ids = sorted(self.coco_gt.getCatIds())
+
+        cats = self.coco_gt.loadCats(self.cat_ids)
+        if len(cats) > 0 and 'keypoints' in cats[0]:
+            self.num_kpts = len(cats[0]['keypoints'])
+        else:
+            self.num_kpts = 0
+        
+        print(f"in coco_eval, num_keypoints={self.num_kpts}")
+
         for iou_type in iou_types:
-            self.coco_eval[iou_type] = COCOeval(coco_gt, iouType=iou_type)
-            self.coco_eval[iou_type].useCats = useCats
+            coco_eval = COCOeval(coco_gt, iouType=iou_type)
+            coco_eval.useCats = useCats
+            # ★★ 在这里写死 21 点手部的 sigma，其它情况用官方默认
+            if iou_type == "keypoints":
+                if self.num_kpts == 21:
+                    self.sigmas = np.array([
+                        .87, .62, .35, .25, .25, .39, .25, .25, .25, .39, .25, .25, .25,
+                        .25, .25, .25, .25, .39, .25, .25, .25
+                    ], dtype=np.float32) / 10.0
+                    print("[CocoEvaluator] num_kpts=21, 使用 hand-21 OKS sigmas:", self.sigmas)
+                    coco_eval.params.kpt_oks_sigmas = self.sigmas
+                    print(f"params:{coco_eval.params.kpt_oks_sigmas}")
+                else:
+                    # 保留官方默认（比如 COCO body-17）
+                    self.sigmas = np.array(coco_eval.params.kpt_oks_sigmas, dtype=np.float32)
+                    print("[CocoEvaluator] num_kpts={}, 使用官方默认 kpt_oks_sigmas".format(self.num_kpts))
+
+            self.coco_eval[iou_type] = coco_eval
+        # for iou_type in iou_types:
+        #     self.coco_eval[iou_type] = COCOeval(coco_gt, iouType=iou_type)
+        #     self.coco_eval[iou_type].useCats = useCats
 
         self.img_ids = []
         self.eval_imgs = {k: [] for k in iou_types}
@@ -162,29 +192,6 @@ class CocoEvaluator(object):
             )
         return coco_results
 
-    def prepare_for_coco_keypoint(self, predictions):
-        coco_results = []
-        for original_id, prediction in predictions.items():
-            if len(prediction) == 0:
-                continue
-
-            scores = prediction["scores"].tolist()
-            labels = prediction["labels"].tolist()
-            keypoints = prediction["keypoints"]
-            keypoints = keypoints.flatten(start_dim=1).tolist()
-
-            coco_results.extend(
-                [
-                    {
-                        "image_id": original_id,
-                        "category_id": labels[k],
-                        'keypoints': keypoint,
-                        "score": scores[k],
-                    }
-                    for k, keypoint in enumerate(keypoints)
-                ]
-            )
-        return coco_results
 
 
 def convert_to_xywh(boxes):
@@ -248,6 +255,10 @@ def evaluate(self):
     if p.iouType == 'segm' or p.iouType == 'bbox':
         computeIoU = self.computeIoU
     elif p.iouType == 'keypoints':
+        # print("\n[DEBUG] OKS sigma used in evaluate():")
+        # print("  length =", len(self.params.kpt_oks_sigmas))
+        # print("  values =", self.params.kpt_oks_sigmas, "\n")
+
         computeIoU = self.computeOks
     self.ious = {
         (imgId, catId): computeIoU(imgId, catId)

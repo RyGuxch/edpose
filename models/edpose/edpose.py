@@ -135,16 +135,21 @@ class EDPose(nn.Module):
         else:
             class_embed_layerlist = [copy.deepcopy(_class_embed) for i in range(transformer.num_decoder_layers)]
 
-        if num_body_points==17:
-            if dec_pred_pose_embed_share:
-                pose_embed_layerlist = [_pose_embed for i in range(transformer.num_decoder_layers - num_box_decoder_layers+1)]
-            else:
-                pose_embed_layerlist = [copy.deepcopy(_pose_embed) for i in range(transformer.num_decoder_layers - num_box_decoder_layers+1)]
+        # if num_body_points==17:
+        #     if dec_pred_pose_embed_share:
+        #         pose_embed_layerlist = [_pose_embed for i in range(transformer.num_decoder_layers - num_box_decoder_layers+1)]
+        #     else:
+        #         pose_embed_layerlist = [copy.deepcopy(_pose_embed) for i in range(transformer.num_decoder_layers - num_box_decoder_layers+1)]
+        # else:
+        #     if dec_pred_pose_embed_share:
+        #         pose_embed_layerlist = [_pose_embed for i in range(transformer.num_decoder_layers - num_box_decoder_layers)]
+        #     else:
+        #         pose_embed_layerlist = [copy.deepcopy(_pose_embed) for i in range(transformer.num_decoder_layers - num_box_decoder_layers)]
+        pose_embed_layers = transformer.num_decoder_layers - num_box_decoder_layers + 1
+        if dec_pred_pose_embed_share:
+            pose_embed_layerlist = [_pose_embed for i in range(pose_embed_layers)]
         else:
-            if dec_pred_pose_embed_share:
-                pose_embed_layerlist = [_pose_embed for i in range(transformer.num_decoder_layers - num_box_decoder_layers)]
-            else:
-                pose_embed_layerlist = [copy.deepcopy(_pose_embed) for i in range(transformer.num_decoder_layers - num_box_decoder_layers)]
+            pose_embed_layerlist = [copy.deepcopy(_pose_embed) for i in range(pose_embed_layers)]
 
         pose_hw_embed_layerlist = [_pose_hw_embed for i in range(transformer.num_decoder_layers - num_box_decoder_layers)]
 
@@ -416,7 +421,7 @@ class EDPose(nn.Module):
                 masks.append(mask)
                 poss.append(pos_l)
 
-        if self.dn_number > 0 or targets is not None:
+        if self.dn_number > 0 and targets is not None:  # 改成 and
             input_query_label, input_query_bbox, attn_mask,attn_mask2, mask_dict =\
                 self.prepare_for_dn2(targets)
 

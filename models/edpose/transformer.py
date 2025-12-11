@@ -728,10 +728,11 @@ class TransformerDecoder(nn.Module):
                 new_output_for_box = torch.gather(output[effect_num_dn:], 0, topk_proposals.unsqueeze(-1).repeat(1, 1, self.d_model))
                 bs=new_output_for_box.shape[1]
                 new_output_for_keypoint = new_output_for_box[:, None, :, :] + self.keypoint_embed.weight[None,:, None, :]
-                if self.num_body_points==17:
-                    delta_xy = self.pose_embed[-1](new_output_for_keypoint)[..., :2]
-                else:
-                    delta_xy = self.pose_embed[0](new_output_for_keypoint)[..., :2]
+                # if self.num_body_points==17:
+                #     delta_xy = self.pose_embed[-1](new_output_for_keypoint)[..., :2]
+                # else:
+                #     delta_xy = self.pose_embed[0](new_output_for_keypoint)[..., :2]
+                delta_xy = self.pose_embed[-1](new_output_for_keypoint)[..., :2]    
                 keypoint_xy = (inverse_sigmoid(new_reference_points_for_box[..., :2][:, None]) + delta_xy).sigmoid()
                 num_queries,_,bs,_=keypoint_xy.shape
                 keypoint_wh_weight = self.hw.weight.unsqueeze(0).unsqueeze(-2).repeat(num_queries,1,bs,1).sigmoid()

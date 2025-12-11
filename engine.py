@@ -188,6 +188,38 @@ def inference_vis(model, criterion, postprocessors, data_loader, base_ds, device
     COCO_PATH = os.environ.get("EDPOSE_COCO_PATH")
     cocodir = COCO_PATH + '/annotations/person_keypoints_val2017.json'
     coco = COCO(cocodir)
+    # vslzr = COCOVisualizer(coco)
+    # _cnt = 0
+    # for samples, targets in metric_logger.log_every(data_loader, 10, header, logger=logger):
+    #     samples = samples.to(device)
+    #     targets = [{k: to_device(v, device) for k, v in t.items()} for t in targets]
+    #     with torch.cuda.amp.autocast(enabled=args.amp):
+    #         if need_tgt_for_training:
+    #             outputs = model(samples, targets)
+    #         else:
+    #             outputs = model(samples)
+    #     orig_target_sizes = torch.stack([t["orig_size"] for t in targets], dim=0)
+    #     images = samples.tensors.detach().cpu()
+
+    #     output_viss = postprocessors['bbox'](outputs, torch.ones_like(orig_target_sizes))
+    #     thersholds = [0.1, 0.13, 0.3, 0.5] # set a thershold
+    #     thersholds = [0.5]
+    #     for _idx, (tgt, output_vis) in enumerate(zip(targets, output_viss)):
+    #         image_id=tgt["image_id"]
+    #         scores = output_vis['scores']
+    #         boxes = box_ops.box_xyxy_to_cxcywh(output_vis['boxes'])
+    #         keypoints = output_vis['keypoints']
+    #         keypoints = keypoint_ops.keypoint_xyzxyz_to_xyxyzz(keypoints)
+    #         for thershold in thersholds:
+    #             select_mask = scores > thershold
+    #             pred_dict = {
+    #                 'boxes': boxes[select_mask],
+    #                 'size': tgt['size'],
+    #                 'image_id': tgt['image_id'],
+    #                 'keypoints': keypoints[select_mask],
+    #             }
+    #             vslzr.visualize(images[_idx], pred_dict, caption=f"{int(image_id)}", savedir=os.path.join(args.output_dir, 'vis'))
+    # return
     vslzr = COCOVisualizer(coco)
     _cnt = 0
     for samples, targets in metric_logger.log_every(data_loader, 10, header, logger=logger):
@@ -201,14 +233,28 @@ def inference_vis(model, criterion, postprocessors, data_loader, base_ds, device
         orig_target_sizes = torch.stack([t["orig_size"] for t in targets], dim=0)
         images = samples.tensors.detach().cpu()
 
+        # 这里依然保持你原来的做法：保持输出为归一化坐标
         output_viss = postprocessors['bbox'](outputs, torch.ones_like(orig_target_sizes))
-        thersholds = [0.1, 0.13, 0.3, 0.5] # set a thershold
+        thersholds = [0.5]  # 你自己原来最后也是只用 0.5
+
         for _idx, (tgt, output_vis) in enumerate(zip(targets, output_viss)):
-            image_id=tgt["image_id"]
+            image_id = tgt["image_id"]
+
+            # ========= 1. 构造 GT dict（左侧用） =========
+            gt_dict = {
+                'boxes': tgt['boxes'],      # 已经是 cxcywh 归一化，addtgt 里会 *W,H
+                'size': tgt['size'],
+                'image_id': tgt['image_id'],
+            }
+            if 'keypoints' in tgt:
+                gt_dict['keypoints'] = tgt['keypoints']
+
+            # ========= 2. 构造 Pred dict（右侧用） =========
             scores = output_vis['scores']
             boxes = box_ops.box_xyxy_to_cxcywh(output_vis['boxes'])
             keypoints = output_vis['keypoints']
             keypoints = keypoint_ops.keypoint_xyzxyz_to_xyxyzz(keypoints)
+
             for thershold in thersholds:
                 select_mask = scores > thershold
                 pred_dict = {
@@ -216,10 +262,18 @@ def inference_vis(model, criterion, postprocessors, data_loader, base_ds, device
                     'size': tgt['size'],
                     'image_id': tgt['image_id'],
                     'keypoints': keypoints[select_mask],
+                    'scores': scores[select_mask],   # 加上 scores，addtgt 里可以做 NMS + 阈值
                 }
-                vslzr.visualize(images[_idx], pred_dict, caption=f"{int(image_id)}", savedir=os.path.join(args.output_dir, 'vis'))
-    return
 
+                # 🔥 关键修改：改成并排可视化
+                vslzr.visualize_gt_pred(
+                    images[_idx],
+                    gt_dict,
+                    pred_dict,
+                    caption=f"{int(image_id)}_thr{thershold}",
+                    savedir=os.path.join(args.output_dir, 'vis')
+                )
+    return
 
 
 
